@@ -88,6 +88,10 @@ const CONFIG = {
   OPEN_HOUR:  Number(q.get("open")  ?? 8),    // ?open=16 to start at 4 pm
   CLOSE_HOUR: Number(q.get("close") ?? 22),   // ?close=21 to stop at 9 pm
 
+  // How the call reaches ElevenLabs. webrtc is best; websocket gets through cellular networks that block it.
+  // ?conn=websocket forces it. Left alone, the page tries webrtc and falls back to websocket by itself if the ring times out.
+  CONNECTION: q.get("conn") || (localStorage.getItem("npH_conn") || "webrtc"),
+
   RESTART_DELAY_MS: 1500,       // always-mode gap between sessions
   CONNECT_TIMEOUT_MS: 25000,    // reload the page if "connecting" hangs this long
   MAX_CALL_MINUTES: 4,          // page-side hard stop (agent also has its own 240 s limit)
@@ -316,12 +320,13 @@ async function startCall(reason) {
 
   state = "connecting"; meta();
   if (!useRing) { setStatus("Connecting to the North Pole…"); setMode(null); }
-  connectTimer = setTimeout(() => { log("connect timeout -> reload"); location.reload(); }, CONFIG.CONNECT_TIMEOUT_MS);
+  connectTimer = setTimeout(() => { log("connect timeout -> reload"); fallbackConnection(); location.reload(); }, CONFIG.CONNECT_TIMEOUT_MS);
 
   try {
+    log("dialing via " + CONFIG.CONNECTION);
     conversation = await Conversation.startSession({
       agentId: CONFIG.AGENT_ID,
-      connectionType: "webrtc",
+      connectionType: CONFIG.CONNECTION,
       dynamicVariables: santaVariables(),
       onConnect: async () => {
         clearTimeout(connectTimer);
@@ -367,8 +372,17 @@ async function startCall(reason) {
     clearTimeout(connectTimer); failures++; meta();
     await stopRingback();
     log("startSession failed: " + (e && e.message ? e.message : e));
+    fallbackConnection();
     afterCall(true);
   }
+}
+
+// A call that never connects over webrtc (some cellular networks block it) switches the page to websocket for good;
+// a connected call confirms whichever one worked. ?conn=webrtc or ?reset=1 starts over.
+function fallbackConnection() {
+  if (q.get("conn")) return;                                  // forced by URL: leave it alone
+  if (CONFIG.CONNECTION === "webrtc") { log("webrtc never connected -> next call uses websocket"); try { localStorage.setItem("npH_conn", "websocket"); } catch (e) {} }
+  else { try { localStorage.removeItem("npH_conn"); } catch (e) {} }   // websocket failed too: try webrtc again next time
 }
 
 async function endCall(reason) {
@@ -454,7 +468,7 @@ armBtn.addEventListener("click", arm);
 // Once the line has been opened by a human tap, every later load (reboot, crash reload, scheduled reload)
 // re-arms itself. Chrome keeps the mic permission; Fully Kiosk also allows audio without a gesture.
 // Add ?reset=1 to the URL to forget this and require a tap again.
-if (q.get("reset")) { try { localStorage.removeItem("npH_armed"); } catch (e) {} }
+if (q.get("reset")) { try { localStorage.removeItem("npH_armed"); localStorage.removeItem("npH_conn"); } catch (e) {} }
 let autoArmTries = 0;
 async function autoArm() {
   let remembered = false;
