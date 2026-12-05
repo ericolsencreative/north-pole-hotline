@@ -140,10 +140,15 @@ const $ = (id) => document.getElementById(id);
 const statusEl = $("status"), armBtn = $("arm"), logEl = $("log"), metaEl = $("meta"), vuEl = document.querySelector("#vu i");
 if (CONFIG.SHOW_LOG) logEl.classList.remove("hidden"); else document.getElementById("vu").classList.add("hidden");
 
+// The log survives the page's own reloads: the previous page's last lines are shown (dimmed) under a divider.
+let logBuf = "";
+try { const prev = localStorage.getItem("npH_log"); if (prev && CONFIG.SHOW_LOG) logEl.textContent = "─── previous page ───\n" + prev; } catch (e) {}
 function log(msg) {
   const line = `[${new Date().toLocaleTimeString()}] ${msg}`;
   console.log(line);
-  if (CONFIG.SHOW_LOG) logEl.textContent = (line + "\n" + logEl.textContent).slice(0, 6000);
+  logBuf = (line + "\n" + logBuf).slice(0, 3000);
+  try { localStorage.setItem("npH_log", logBuf); } catch (e) {}
+  if (CONFIG.SHOW_LOG) logEl.textContent = (line + "\n" + logEl.textContent).slice(0, 8000);
 }
 function setStatus(t) { statusEl.textContent = t; }
 function setMode(m) { document.body.classList.remove("listening", "speaking", "ringing"); if (m) document.body.classList.add(m); }
