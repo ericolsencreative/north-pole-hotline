@@ -78,7 +78,7 @@ const CONFIG = {
   // voice trigger: how loud and how long someone must talk near the crate before Santa answers
   // Adaptive voice trigger: fires when sound is clearly louder than the room's background.
   VOICE_RATIO: Number(q.get("vr") ?? 3),          // how many times louder than background counts as a voice (?vr=4 stricter)
-  VOICE_MIN: Number(q.get("vt") ?? 0.03),         // absolute floor: normal speech into the handset ~0.3, a quiet kid ~0.05, room noise under 0.02
+  VOICE_MIN: Number(q.get("vt") ?? 0.05),         // absolute floor: normal speech into the handset ~0.3; raised from 0.03 (Dec 14) because afternoon wind was firing empty calls
   VOICE_HOLD_MS: Number(q.get("vh") ?? 500),      // speech must span this long (gaps between words allowed)
   VOICE_GRACE_MS: 3000,         // after (re)arming, ignore sound this long: lets the background level settle, skips cradle clatter
   VOICE_GAP_MS: 400,            // a quiet gap shorter than this doesn't reset the clock
