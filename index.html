@@ -48,6 +48,7 @@
      ?mode=button     ring + answer on Enter key (Bluetooth remote) or a screen tap
      ?mode=always     keep a session open continuously (no ring; Santa greets on each restart)
      ?log=0           hide the debug log
+     ?now=2026-12-25T10:00 pretend it's that local date/time (test the Christmas Eve / Christmas Day modes)
      ?open=8&close=22 office hours in local 24h time (default 8 am to 10 pm); asleep otherwise
      ?rings=0         turn off the ringback tone (default: rings until Santa connects)
      ?fresh=0         don't reload the page between calls (default: reload, keeps audio clean)
@@ -71,7 +72,7 @@ const CONFIG = {
   RELOAD_AFTER_EACH_CALL: q.get("fresh") !== "0",   // reload the page between calls so every caller gets a clean audio stack
 
   // The page hangs up itself when Santa says his sign-off (matches the goodbye wording in the agent prompt).
-  GOODBYE_RE: /goodbye for now|good list[\s\S]{0,220}(sleep|goodbye|bye)|(sleep|goodbye)[\s\S]{0,220}good list/i,
+  GOODBYE_RE: /goodbye for now|merry christmas[\s\S]{0,160}(nap|goodbye)|good list[\s\S]{0,220}(sleep|goodbye|bye)|(sleep|goodbye)[\s\S]{0,220}good list/i,
   GOODBYE_LINGER_MS: Number(q.get("linger") ?? 10) * 1000,  // after the goodbye, hang up this long after Santa last stops talking
   GOODBYE_CAP_MS: 45000,        // and never more than this long after the goodbye was said
 
@@ -99,6 +100,21 @@ const CONFIG = {
   TIMEZONE: "America/Los_Angeles",
 };
 
+// after Christmas the countdown topics don't fit, so Christmas Day and the days after use these
+const AFTER_TOPICS = [
+  "presents: what was the best thing under the tree",
+  "cookies: did they see that Santa ate the cookies; which kind did they leave",
+  "reindeer: did the reindeer leave any carrot crumbs; which reindeer flew fastest last night",
+  "Christmas morning: what time did they wake up, and who woke up first",
+  "playing: have they played with a new present with a brother, sister or friend",
+  "thank you: did they say thank you to someone for a present",
+  "Christmas food: favorite thing they ate on Christmas",
+  "Santa's nap: Santa is so sleepy after his flight; how long should he nap",
+  "Christmas songs: did they sing any Christmas songs",
+  "the elves: the elves are on vacation now; where should they go",
+  "Mrs. Claus: she made Santa hot cocoa when he got home; marshmallows or no marshmallows",
+  "the sleigh ride: Santa flew over the whole world; where would they want to fly in the sleigh",
+];
 const TOPICS = [
   "cookies: which kind they will leave out, and milk or water for Santa",
   "carrots for the reindeer: which reindeer is hungriest, does Rudolph get extra",
@@ -155,9 +171,29 @@ function setMode(m) { document.body.classList.remove("listening", "speaking", "r
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-function localHour() {
-  return new Date(new Date().toLocaleString("en-US", { timeZone: CONFIG.TIMEZONE })).getHours();
+// ?now=2026-12-24T18:30 pretends it's that local date/time (for testing the Christmas modes ahead of time)
+function localNow() {
+  const fake = q.get("now");
+  if (fake && !isNaN(new Date(fake))) return new Date(fake);
+  return new Date(new Date().toLocaleString("en-US", { timeZone: CONFIG.TIMEZONE }));
 }
+function localHour() { return localNow().getHours(); }
+
+// which part of the season it is: countdown -> Christmas Eve (packing, then flying) -> Christmas Day -> after
+function christmasMode(local) {
+  const m = local.getMonth(), d = local.getDate(), h = local.getHours();
+  if (m === 11 && d === 24) return h < 17 ? "eve_day" : "eve_flying";
+  if (m === 11 && d === 25) return "christmas_day";
+  if ((m === 11 && d > 25) || (m === 0 && d <= 6)) return "after";
+  return "countdown";
+}
+const GREETINGS = {
+  countdown:     "North Pole Hotline, Santa speaking! My goodness, I'm so glad you called. Do you have a Christmas wish?",
+  eve_day:       "North Pole Hotline, Santa speaking! My goodness, it's Christmas Eve and I'm packing up the sleigh! Quick, what's your Christmas wish?",
+  eve_flying:    "Santa here, calling from my sleigh! Oh my, the reindeer are flying fast tonight! Quick, what's your Christmas wish?",
+  christmas_day: "Merry Christmas! Santa here, I just got home from my big flight. Did I find your house last night?",
+  after:         "North Pole Hotline, Santa speaking! I'm still resting up after my big Christmas Eve flight. Did you have a merry Christmas?",
+};
 function isOpen() { const h = localHour(); return h >= CONFIG.OPEN_HOUR && h < CONFIG.CLOSE_HOUR; }
 function pad(n) { return (n % 12 || 12) + (n < 12 || n === 24 ? " am" : " pm"); }
 
@@ -165,19 +201,23 @@ function pad(n) { return (n % 12 || 12) + (n < 12 || n === 24 ? " am" : " pm"); 
 let lastTopics = [];
 try { lastTopics = JSON.parse(localStorage.getItem("npH_lastTopics") || "[]"); } catch (e) {}
 function santaVariables() {
-  const now = new Date();
-  const local = new Date(now.toLocaleString("en-US", { timeZone: CONFIG.TIMEZONE }));
+  const local = localNow();
+  const mode = christmasMode(local);
   const year = local.getFullYear();
   let xmas = new Date(year, 11, 25);
   if (local > new Date(year, 11, 25, 23, 59)) xmas = new Date(year + 1, 11, 25);
   const sleeps = Math.max(0, Math.ceil((xmas - local) / 86400000));
   const h = local.getHours();
   // pick 3 topics, avoiding the previous call's 3 so back-to-back kids get different calls
-  let pick = shuffle(TOPICS.filter(t => !lastTopics.includes(t))).slice(0, 3);
+  const pool = (mode === "christmas_day" || mode === "after") ? AFTER_TOPICS : TOPICS;
+  let pick = shuffle(pool.filter(t => !lastTopics.includes(t))).slice(0, 3);
+  if (pick.length < 3) pick = shuffle(pool).slice(0, 3);
   lastTopics = pick;
   try { localStorage.setItem("npH_lastTopics", JSON.stringify(pick)); } catch (e) {}
-  log("topics: " + pick.map(t => t.split(":")[0]).join(" | "));
+  log("mode: " + mode + " | topics: " + pick.map(t => t.split(":")[0]).join(" | "));
   return {
+    christmas_mode: mode,
+    greeting: GREETINGS[mode],
     sleeps_until_christmas: String(sleeps),
     time_of_day: h < 12 ? "morning" : h < 17 ? "afternoon" : "evening",
     todays_date: local.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }),
