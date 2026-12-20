@@ -187,6 +187,14 @@ function christmasMode(local) {
   if ((m === 11 && d > 25) || (m === 0 && d <= 6)) return "after";
   return "countdown";
 }
+// Santa only ever sees the instructions for the current mode (seeing all of them made Christmas Eve talk leak into normal days)
+const MODE_RULES = {
+  countdown: "Christmas is still a few days away. Everything is normal. Christmas Eve is in the future: ask if they are GOING TO leave cookies out on Christmas Eve. Use the normal GOODBYE, including how many sleeps until Christmas.",
+  eve_day: "It is Christmas Eve and you are packing the sleigh. You are excited and a little rushed, so the call is shorter: the wish, one follow-up, then only two topics. Christmas Eve is TONIGHT: \"Will you put my cookies out tonight?\" never \"on Christmas Eve.\" Never say a number of sleeps. GOODBYE (own words): You are on the Good List; go to bed early tonight, because Santa only comes once you are asleep; the sleigh is almost packed, so goodbye for now.",
+  eve_flying: "It is Christmas Eve night and you are flying the sleigh RIGHT NOW, answering on the sleigh phone: wind, stars, the reindeer pulling hard. You are somewhere far away, like the mountains of Mexico or over the ocean, and you will reach Bear Rock Glen later tonight, but only once everyone is asleep. Very short call: the wish, then just one topic. Christmas Eve is TONIGHT: \"Will you put my cookies out tonight?\" never \"on Christmas Eve.\" Never say you are in the workshop. Never say a number of sleeps. GOODBYE (own words): You are on the Good List; I'll be at your house tonight once you're fast asleep, so off to bed; goodbye for now.",
+  christmas_day: "It is Christmas Day. You flew all night, delivered every present, and just got home to the North Pole. You are tired, happy, and having cocoa with Mrs. Claus. Do NOT ask for a wish or about Christmas Eve plans, and never say a number of sleeps. The greeting already asked if Santa found their house; then ask what they found under the tree, then use the chosen topics. GOODBYE (own words): You are on the Good List; Merry Christmas; time for Santa's long winter nap, so goodbye for now.",
+  after: "Christmas is over and you are resting at the North Pole. Do NOT ask for a wish, and never say a number of sleeps. The greeting already asked if they had a merry Christmas; then ask about their favorite present, then use the chosen topics. Next Christmas is a long way off, but the elves are already starting. GOODBYE (own words): You are on the Good List; thank you for calling; Santa is off for a long winter nap, so goodbye for now.",
+};
 const GREETINGS = {
   countdown:     "North Pole Hotline, Santa speaking! My goodness, I'm so glad you called. Do you have a Christmas wish?",
   eve_day:       "North Pole Hotline, Santa speaking! My goodness, it's Christmas Eve and I'm packing up the sleigh! Quick, what's your Christmas wish?",
@@ -218,6 +226,7 @@ function santaVariables() {
   return {
     christmas_mode: mode,
     greeting: GREETINGS[mode],
+    mode_rules: MODE_RULES[mode],
     sleeps_until_christmas: String(sleeps),
     time_of_day: h < 12 ? "morning" : h < 17 ? "afternoon" : "evening",
     todays_date: local.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }),
